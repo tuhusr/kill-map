@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161e28">
+<meta name="description" content="See where a Valorant player gets kills and where they die on every map.">
+<title>Kill map</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1><a id="home-link" href="/">Kill map</a></h1>
+  <form id="lookup" class="lookup" role="search" autocomplete="off" hidden>
+    <input class="control" name="riotId" aria-label="Riot ID" placeholder="Riot ID, like Player#NA1" maxlength="46" spellcheck="false" autocapitalize="off" required>
+    <button class="control main-button" type="submit">Get matches</button>
+  </form>
+  <p id="status" class="status" role="status"></p>
+  <button id="copy" class="link-button" type="button" hidden>Copy link</button>
+</header>
+<p id="notice" class="notice" role="alert" hidden></p>
+
+<nav id="maps" class="tabs" aria-label="Maps" hidden></nav>
+
+<main id="main">
+  <section id="home" class="side home" hidden>
+    <h2 class="title">Where the fights are won and lost</h2>
+    <p class="lead">Type a Riot ID to see where that Valorant player gets kills and where they die on every map.</p>
+    <form id="home-lookup" class="lookup big" role="search" autocomplete="off">
+      <input class="control" name="riotId" aria-label="Riot ID" placeholder="Player#NA1" maxlength="46" spellcheck="false" autocapitalize="off" required>
+      <button class="control main-button" type="submit">Get matches</button>
+    </form>
+    <div id="recent" hidden>
+      <h3 class="label">Looked up on this device</h3>
+      <ul id="recent-list" class="rows"></ul>
+    </div>
+    <p class="small muted fine">Players nobody has looked up for 30 days are deleted. Match data comes from HenrikDev and maps from valorant-api.com. Kill map is not endorsed by Riot Games.</p>
+  </section>
+
+  <section id="start" class="side" hidden>
+    <h2 id="start-title" class="title"></h2>
+    <p id="start-text" class="lead"></p>
+  </section>
+
+  <section id="summary" class="side" aria-label="Summary" hidden>
+    <h2 id="map-name" class="title"></h2>
+    <p id="answer" class="answer"></p>
+    <dl class="figures">
+      <div><dt><i class="mark kill"></i>Kills</dt><dd id="kills">0</dd></div>
+      <div><dt><i class="mark death"></i>Deaths</dt><dd id="deaths">0</dd></div>
+      <div><dt>K/D</dt><dd id="kd">0</dd></div>
+      <div><dt id="won-label">Won</dt><dd id="won">0</dd></div>
+    </dl>
+    <p id="scope" class="small muted"></p>
+    <div id="lists">
+      <div id="work"></div>
+      <div id="well"></div>
+      <button id="more" class="link-button" type="button" aria-expanded="false" aria-controls="positions">Show all positions</button>
+    </div>
+    <div id="positions" class="positions" hidden>
+      <table class="table spots">
+        <thead>
+          <tr>
+            <th scope="col"><button type="button" data-sort="name">Position</button></th>
+            <th scope="col"><button type="button" data-sort="kills">Kills</button></th>
+            <th scope="col"><button type="button" data-sort="deaths">Deaths</button></th>
+          </tr>
+        </thead>
+        <tbody id="areas"></tbody>
+      </table>
+    </div>
+    <p id="unplaced" class="muted small"></p>
+  </section>
+
+  <section class="stage" id="stage" aria-label="Details">
+    <div id="controls" class="controls" hidden>
+      <div class="segmented" id="view" role="radiogroup" aria-label="View">
+        <button type="button" role="radio" data-value="map">Map</button>
+        <button type="button" role="radio" data-value="recap">Recap</button>
+      </div>
+      <div class="segmented" id="group" role="radiogroup" aria-label="Compare" hidden>
+        <button type="button" role="radio" data-value="map">By map</button>
+        <button type="button" role="radio" data-value="act">By act</button>
+        <button type="button" role="radio" data-value="progress">Progress</button>
+      </div>
+      <div class="segmented" id="layer" role="radiogroup" aria-label="Show">
+        <button type="button" role="radio" data-value="both">Both</button>
+        <button type="button" role="radio" data-value="kill">Kills</button>
+        <button type="button" role="radio" data-value="death">Deaths</button>
+      </div>
+      <div class="segmented" id="style" role="radiogroup" aria-label="Draw fights as">
+        <button type="button" role="radio" data-value="dots">Dots</button>
+        <button type="button" role="radio" data-value="heat">Heatmap</button>
+      </div>
+      <div id="filter-box" class="filter-box">
+        <button id="filter-button" class="control" type="button" aria-expanded="false" aria-controls="filter-panel">Filters</button>
+        <div id="filter-panel" class="panel" role="group" aria-label="Filters" hidden>
+          <label>Mode <select id="mode" class="control"></select></label>
+          <label>Matches
+            <select id="limit" class="control">
+              <option value="10">Last 10</option>
+              <option value="30">Last 30</option>
+              <option value="50">Last 50</option>
+              <option value="100">Last 100</option>
+            </select>
+          </label>
+          <label>Act <select id="act" class="control"></select></label>
+          <label>Agent <select id="agent" class="control"></select></label>
+          <label data-map-only>Side
+            <select id="side" class="control">
+              <option value="">Both sides</option>
+              <option value="attack">Attack</option>
+              <option value="defense">Defense</option>
+            </select>
+          </label>
+          <label data-map-only>Spike
+            <select id="plant" class="control">
+              <option value="">Any time</option>
+              <option value="before">Before the plant</option>
+              <option value="after">After the plant</option>
+            </select>
+          </label>
+          <label data-map-only class="wide-field">Weapon <select id="weapon" class="control"></select></label>
+        </div>
+      </div>
+      <div id="chips" class="chips"></div>
+    </div>
+    <div class="board" id="board">
+      <canvas id="canvas" role="img" aria-label="Minimap" tabindex="0"></canvas>
+      <div id="map-moves" class="map-moves" hidden>
+        <div class="segmented" id="angle" role="radiogroup" aria-label="Map angle">
+          <button type="button" role="radio" data-value="flat">Flat</button>
+          <button type="button" role="radio" data-value="3d">3D</button>
+        </div>
+        <button id="zoom-out" class="control icon-button minus" type="button" aria-label="Zoom out"></button>
+        <button id="zoom-in" class="control icon-button plus" type="button" aria-label="Zoom in"></button>
+        <button id="zoom-reset" class="control" type="button">Reset</button>
+      </div>
+      <p id="empty" class="empty" hidden></p>
+      <div id="tip" class="tip"></div>
+    </div>
+    <p id="legend" class="legend" hidden></p>
+    <div id="recap" class="sheet" hidden></div>
+    <div id="overview" class="sheet" hidden></div>
+  </section>
+</main>
+</body>
+</html>

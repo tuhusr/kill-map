@@ -1,0 +1,7 @@
+# Copied to .dev.vars the first time you run "npm start". That file stays on your computer.
+# As it is, the site uses made-up matches.
+API_BASE=http://127.0.0.1:8899
+HENRIK_API_KEY=sample
+
+# For real matches: remove the API_BASE line above and put your own free key here.
+# Get one at https://api.henrikdev.xyz/dashboard/
