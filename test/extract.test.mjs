@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attackersByRound, extractMatch } from '../src/extract.js';
+import { attackersByRound, extractMatch, hasHits } from '../src/extract.js';
 import { packMatch, unpackMatch } from '../src/pack.js';
 
 const me = { puuid: 'me', team: 'Blue' };
@@ -154,6 +154,31 @@ test('spike, opponent agent, money, rank and score', () => {
   assert.equal(info.rounds[12].buy, 'pistol');
   assert.deepEqual(events.map((e) => [e.planted, e.versus]), [[false, 'Agent7'], [true, 'Agent6']]);
   assert.deepEqual([info.rank.name, info.score], ['Platinum 2', 4000]);
+});
+
+const damage = (player, headshots, bodyshots, legshots, total) => ({ player, headshots, bodyshots, legshots, damage: total });
+const fought = (damages) => full([shot(others[0], squad[0], 1000), shot(squad[0], others[1], 500)], [{ stats: damages.map(([player, ...list]) => ({ player, damage_events: list })) }]);
+
+test('shots landed and taken belong to the opponent of that fight, and split entries add up', () => {
+  const { events } = extractMatch(fought([
+    [squad[0], damage(others[0], 0, 1, 1, 60), damage(others[0], 0, 1, 0, 39), damage(others[1], 1, 0, 0, 156)],
+    [others[0], damage(squad[0], 1, 2, 0, 160), damage(b1, 5, 5, 5, 999)],
+  ]), 'me');
+  assert.deepEqual(events.map((e) => [e.type, e.hits]), [['kill', [[1, 0, 0, 156], [0, 0, 0, 0]]], ['death', [[0, 2, 1, 99], [1, 2, 0, 160]]]]);
+});
+
+test('without shot data nothing is claimed, and the compact copy keeps the difference', () => {
+  const [old, now] = [full([shot(squad[0], others[0], 1)], [{ stats: [{ player: squad[0] }] }]), fought([[squad[0], damage(others[1], 1, 0, 0, 156)]])];
+  assert.equal('hits' in extractMatch(old, 'me').events[0], false);
+  for (const original of [old, now]) {
+    const packed = JSON.parse(JSON.stringify(packMatch(original, 'me')));
+    assert.equal(hasHits(unpackMatch(packed)), original === now);
+    assert.deepEqual(extractMatch(unpackMatch(packed), String(packed.me)), extractMatch(original, 'me'));
+  }
+  // Copies made before version 3 end earlier.
+  const early = packMatch(now, 'me');
+  early.rounds[0].stats.forEach((s) => s.pop());
+  assert.equal(hasHits(unpackMatch(early)), false);
 });
 
 test('the compact copy gives the same stats and holds no names or IDs', () => {

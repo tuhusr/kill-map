@@ -1,5 +1,5 @@
 // Raise when a rule below changes: saved matches are then worked out again from their compact copy.
-export const EXTRACT_VERSION = 2;
+export const EXTRACT_VERSION = 3;
 
 const HALF_LENGTH = { competitive: 12, unrated: 12, premier: 12, newmap: 12, swiftplay: 4, spikerush: 3 };
 // A death counts as traded when a teammate kills the killer within this time.
@@ -85,6 +85,19 @@ function resultFor(match, team) {
   return match.teams.some((t) => t.won) ? 'loss' : 'draw';
 }
 
+// Whether the match says where shots landed. Compact copies made before version 3 do not.
+export const hasHits = (match) => (match.rounds ?? []).some((r) => r.stats?.some((s) => Array.isArray(s.damage_events)));
+
+// What one player landed on another in a round: head, body and leg hits, and damage.
+function hitsOn(round, from, to) {
+  const total = [0, 0, 0, 0];
+  for (const hit of round?.stats?.find((s) => s.player?.puuid === from)?.damage_events ?? []) {
+    if (hit.player?.puuid !== to) continue;
+    [hit.headshots, hit.bodyshots, hit.legshots, hit.damage].forEach((n, i) => { total[i] += n ?? 0; });
+  }
+  return total;
+}
+
 // Returns null when the player is not in the match.
 export function extractMatch(match, puuid) {
   const me = match.players?.find((p) => p.puuid === puuid);
@@ -111,6 +124,7 @@ export function extractMatch(match, puuid) {
   const agentOf = new Map(match.players.map((p) => [p.puuid, p.agent?.name]));
   const plantOf = (round) => match.rounds?.[round]?.plant?.round_time_in_ms ?? null;
 
+  const withHits = hasHits(match);
   const events = [];
   const roundInfo = attackers.map((_, i) => ({
     side: sideOf(i), won: match.rounds[i].winning_team === me.team_id, kast: true,
@@ -149,6 +163,7 @@ export function extractMatch(match, puuid) {
       const killerAt = kill.killer?.puuid === kill.victim?.puuid
         ? null
         : pair(kill.player_locations?.find((p) => p.player?.puuid === kill.killer?.puuid)?.location);
+      const foe = isDuel(kill) ? (isDeath ? kill.killer : kill.victim)?.puuid : null;
       events.push({
         type: isDeath ? 'death' : 'kill',
         round,
@@ -161,7 +176,9 @@ export function extractMatch(match, puuid) {
         traded,
         // Whether the spike was already down. Null in modes without one.
         planted: attackers[round] ? plantOf(round) !== null && time(kill) >= plantOf(round) : null,
-        versus: isDuel(kill) ? agentOf.get((isDeath ? kill.killer : kill.victim)?.puuid) ?? null : null,
+        versus: agentOf.get(foe) ?? null,
+        // Landed on the opponent, then taken from them, that round.
+        ...(withHits && foe ? { hits: [hitsOn(match.rounds[round], puuid, foe), hitsOn(match.rounds[round], foe, puuid)] } : {}),
       });
     }
     if (roundInfo[round]) roundInfo[round].kast = useful || !died || died.traded;

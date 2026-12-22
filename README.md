@@ -42,6 +42,7 @@ the note in `.dev.vars`, a file that appears the first time you run it. Git igno
 |---|---|
 | `public/app.js` | the page: filters, lists, links |
 | `public/select.js` | which fights the filters leave; every number on the map page comes from here |
+| `public/hits.js` | the body chart of where shots landed in a fight |
 | `public/suggest.js` | the list under the search bar: pinned names and everyone's recent searches |
 | `public/recap.js`, `public/progress.js` | the stats |
 | `public/board.js`, `camera.js`, `model.js` | the map, zooming and 3D |

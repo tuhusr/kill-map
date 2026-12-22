@@ -63,6 +63,13 @@ function makeMatch(n, map, floor) {
       });
       time += 1500 + random() * 9000;
     }
+    // Shots that add up to each kill, and sometimes a few that the loser landed first.
+    const hits = [];
+    const hit = (from, to, headshots, bodyshots, legshots) => hits.push({ from, player: to, headshots, bodyshots, legshots, damage: headshots * 156 + bodyshots * 39 + legshots * 33 });
+    for (const kill of kills.slice(start)) {
+      hit(kill.killer.puuid, kill.victim, ...pick([[1, 0, 0], [1, 0, 0], [1, 2, 0], [0, 4, 0], [0, 3, 1], [1, 1, 0]]));
+      if (random() < 0.5) hit(kill.victim.puuid, kill.killer, ...pick([[0, 1, 0], [0, 2, 0], [0, 2, 1], [0, 3, 0]]));
+    }
     const winner = alive.some((p) => p.team_id === mine) && random() < 0.55 ? mine : alive.some((p) => p.team_id === theirs) ? theirs : mine;
     wins[winner] += 1;
     const planted = random() < 0.6 && kills.length > start;
@@ -71,7 +78,7 @@ function makeMatch(n, map, floor) {
       id: r, result: 'Elimination', winning_team: winner, winning_team_role: winner === attacking ? 'Attacker' : 'Defender',
       plant: planted ? { player: who(planter), round_time_in_ms: 20000 + Math.floor(random() * 30000), site: 'A', location: { x: 0, y: 0 } } : null,
       defuse: null,
-      stats: players.map((p) => ({ player: who(p), stats: { score: 200 }, economy: { loadout_value: r % 12 === 0 ? 800 : pick([1200, 2600, 3900, 4450, 4450]), remaining: 500, weapon: { name: 'Vandal' }, armor: { name: 'Heavy' } } })),
+      stats: players.map((p) => ({ player: who(p), stats: { score: 200 }, damage_events: hits.filter((h) => h.from === p.puuid).map(({ from, ...rest }) => rest), economy: { loadout_value: r % 12 === 0 ? 800 : pick([1200, 2600, 3900, 4450, 4450]), remaining: 500, weapon: { name: 'Vandal' }, armor: { name: 'Heavy' } } })),
     });
   }
   const queue = n % 5 === 4 ? { id: 'unrated', name: 'Unrated' } : { id: 'competitive', name: 'Competitive' };

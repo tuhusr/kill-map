@@ -1,5 +1,5 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { EXTRACT_VERSION, extractMatch } from './extract.js';
+import { EXTRACT_VERSION, extractMatch, hasHits } from './extract.js';
 import { packMatch, unpackMatch } from './pack.js';
 import { riotKey } from './riot-id.js';
 
@@ -57,14 +57,16 @@ export function createStore(db, now = Date.now) {
       if (rows.length) await db.batch(rows);
       return rows.length / 2;
     },
-    // After a change of rules, works saved matches out again from their copies.
+    // After a change of rules, works saved matches out again from their copies. A copy without shot data gets the
+    // version with a minus: it shows the new numbers, but the match is still fetched again when it comes by.
     async refresh(puuid) {
       const { results } = await db.prepare(`SELECT c.id, c.data FROM copies c JOIN matches m ON m.puuid = c.puuid AND m.id = c.id
-        WHERE m.puuid = ? AND m.version <> ? ORDER BY m.started_at DESC LIMIT 100`).bind(puuid, EXTRACT_VERSION).all();
+        WHERE m.puuid = ? AND ABS(m.version) <> ? ORDER BY m.started_at DESC LIMIT 100`).bind(puuid, EXTRACT_VERSION).all();
       const update = db.prepare('UPDATE matches SET data = ?, version = ? WHERE puuid = ? AND id = ?');
       const rows = results.map(({ id, data }) => {
         const packed = JSON.parse(gunzipSync(new Uint8Array(data)).toString());
-        return update.bind(JSON.stringify(extractMatch(unpackMatch(packed), String(packed.me))), EXTRACT_VERSION, puuid, id);
+        const match = unpackMatch(packed);
+        return update.bind(JSON.stringify(extractMatch(match, String(packed.me))), hasHits(match) ? EXTRACT_VERSION : -EXTRACT_VERSION, puuid, id);
       });
       if (rows.length) await db.batch(rows);
     },

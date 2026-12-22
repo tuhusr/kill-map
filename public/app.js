@@ -1,5 +1,6 @@
 import { Board } from './board.js';
 import { areaAt, areaOf, areaPicture, unpack } from './areas.js';
+import { hitChart } from './hits.js';
 import { calloutLabel, metres, toMap } from './geometry.js';
 import { answer, answerFor, compareNotes, recap } from './recap.js';
 import { progressAnswer, progressView } from './progress.js';
@@ -46,12 +47,19 @@ const board = new Board($('canvas'), (hit) => {
     tip.append(el('b', '', 'Around here'), el('span', '', `${plural(hit.near.kill, 'kill')}, ${plural(hit.near.death, 'death')}`));
   } else {
     const e = hit.point.event;
-    const range = e.foe ? ` from ${Math.round(metres(e.me, e.foe))} m` : '';
-    const side = { attack: ', attacking', defense: ', defending' }[e.side] ?? '';
-    tip.append(
-      el('b', '', `${e.type === 'kill' ? 'Kill' : 'Death'} at ${e.area}`),
-      el('span', '', `${e.weapon}${range}`),
-      el('span', '', `Round ${e.round + 1} as ${e.agent}${side}`));
+    const range = e.foe ? ` (${Math.round(metres(e.me, e.foe))} m)` : '';
+    const side = { attack: 'Attack', defense: 'Defense' }[e.side];
+    const rows = [
+      [e.type === 'kill' ? 'Killed' : 'Killed by', e.versus ?? 'No opponent recorded'],
+      ['Weapon', `${e.weapon}${range}`],
+      ['Round', String(e.round + 1)],
+      ['Played as', e.agent],
+      ...(side ? [['Side', side]] : []),
+    ];
+    const list = el('dl', '', ...rows.map(([name, value]) => el('div', '', el('dt', '', name), el('dd', '', value))));
+    list.querySelector('dt').prepend(el('i', `mark ${e.type}`));
+    const chart = e.versus ? hitChart(e) : null;
+    tip.append(list, ...(chart ? [chart] : []));
   }
   const canvas = $('canvas');
   const wrap = $('board');

@@ -36,12 +36,12 @@ Plain HTML, CSS and JavaScript with no packages and no build step. The file list
   unfiltered matches.
 - **Positions swap axes.** The game's `y` gives the picture's `x`. Use `toMap` in `public/geometry.js`; do not redo the sum.
 - **Saved matches have a version.** After changing a rule in `src/extract.js`, raise `EXTRACT_VERSION`, or old matches keep
-  the old numbers.
+  the old numbers. A minus means the copy has no shot data, so the match is fetched again.
 - **One queue makes every HenrikDev request** (`src/puller.js`), because all visitors share 30 requests a minute. Never
   call HenrikDev from anywhere else.
 - **Database changes are new files** in `migrations/`. Never edit one that exists.
 - **`public/areas.json` is generated.** `npm run maps` makes it again; do not edit it by hand.
-- **Colors are written twice:** in `public/style.css`, and in `public/board.js` and `public/heat.js`. Change them together.
+- **Colors are written twice:** in `public/style.css`, and in `public/board.js`, `public/model.js` and `public/heat.js`. Change them together.
 - **Motion is never cut back for speed.** Only the Reduce Motion setting turns it off.
 
 ## Putting your own version online

@@ -203,6 +203,25 @@ canvas:focus-visible { outline-offset: -2px; }
 .tip.on { opacity: 1; }
 .tip b { display: block; font-weight: 600; }
 .tip span { display: block; color: var(--muted); font-size: var(--small); }
+/* One fact a line: what it is on the left, the answer on the right. */
+.tip dl > div { display: flex; justify-content: space-between; align-items: center; gap: 28px; padding: 6px 0; border-top: 1px solid var(--line); }
+.tip dl > div:first-child { padding-top: 0; border-top: 0; font-weight: 600; }
+.tip dl > div:last-child { padding-bottom: 0; }
+.tip dt { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--small); font-weight: 400; }
+.tip dd { font-variant-numeric: tabular-nums; }
+/* Where shots landed: the parts that were hit are filled in, each count beside its part. */
+.hits, .hits-none { margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
+.hits-none { color: var(--muted); font-size: var(--small); }
+.hits-say { font-weight: 600; margin-bottom: 8px; }
+.hits-pair { display: flex; justify-content: space-between; gap: 20px; }
+.hits-of > p { color: var(--muted); font-size: var(--small); font-variant-numeric: tabular-nums; }
+.hits-body { display: flex; gap: 9px; margin: 5px 0; }
+.hits-body svg { width: 34px; height: 70px; flex: none; fill: var(--lift); }
+.hits-body .kill { fill: var(--kill); }
+.hits-body .death { fill: var(--death); }
+.hits-body ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-rows: 15px 27px 28px; align-items: center; color: var(--muted); font-size: var(--small); line-height: 1; }
+.hits-body .on { color: var(--text); }
+.tip .hits-body b { display: inline; font-variant-numeric: tabular-nums; }
 .legend { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 20px; min-height: 22px; margin-top: 6px; color: var(--muted); font-size: var(--small); }
 .legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .ramp { width: 120px; height: 8px; }

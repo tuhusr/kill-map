@@ -19,9 +19,9 @@ energy. Values live at the top of `public/style.css`; use them, never new one-of
 - Errors are off-white, not red, because red means a death.
 - The heatmap uses the same teal and red as the dots, with grey where they are even.
 - Kills are circles and deaths are crosses everywhere, so color is never the only signal.
-- In 3D each mark is the head of a small figure: a plain oval body in the same color, standing where the player
-  stood (owner, 2026-12-22).
-- `public/board.js` and `public/heat.js` repeat the values they draw with. Change them together.
+- In 3D each mark is the head of a small figure: a pill for a body in the same color, standing where the player
+  stood. Walls and objects hide the figures behind them (owner, 2026-12-22).
+- `public/board.js`, `public/model.js` and `public/heat.js` repeat the values they draw with. Change them together.
 
 ## Shape
 
@@ -44,6 +44,9 @@ energy. Values live at the top of `public/style.css`; use them, never new one-of
   each filter in use shows as a chip that clears it.
 - One control height, `--control`: 36 px, or 44 px on narrow screens.
 - One table style, `.table`.
+- Pointing at a fight lists one fact a line: killed or killed by, weapon and distance, round, agent played, side
+  (owner, 2026-12-22). Below that, two body charts show where shots landed that round: teal for shots landed on the
+  opponent, red for shots taken. The one that decided the fight comes first.
 - Loading, first-run and empty states use the same frame.
 - On narrow screens the map comes first and the left column follows it.
 

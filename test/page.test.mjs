@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nearestCallout, toMap } from '../public/geometry.js';
 import { density, GRID, peak } from '../public/heat.js';
+import { inWords } from '../public/hits.js';
 import { change, MEASURES, pooled, progressAnswer, smooth } from '../public/progress.js';
 import { select } from '../public/select.js';
 import { answer, compareNotes, recap } from '../public/recap.js';
@@ -16,6 +17,14 @@ test('density keeps the total and peaks at the point', () => {
   const grid = density([[0.5, 0.25], [2, 2]]);
   assert.ok(Math.abs(grid.reduce((a, b) => a + b, 0) - 1) < 1e-3);
   assert.equal(grid.indexOf(peak(grid, new Float32Array(GRID * GRID))), (GRID / 4) * GRID + GRID / 2);
+});
+
+test('shots in plain words', () => {
+  assert.equal(inWords([1, 0, 0, 156]), '1 shot to the head');
+  assert.equal(inWords([1, 2, 0, 200]), '2 body, 1 head');
+  assert.equal(inWords([0, 3, 1, 150]), '3 body, 1 leg');
+  assert.equal(inWords([0, 4, 0, 150]), '4 shots to the body');
+  assert.equal(inWords([0, 0, 0, 0]), 'No shots landed');
 });
 
 const rounds = (attackWins, defenseWins) => ['attack', 'defense'].flatMap((side) =>
