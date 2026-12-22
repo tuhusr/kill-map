@@ -38,6 +38,7 @@ positions, and picking a position in any of them shows it on the minimap.
 - Views for each map: dots, heatmap, recap. All maps can be compared by map or by act.
 - Position names are the area nearest on foot, so they are approximate near borders.
 - Cloudflare Worker, D1 and one Durable Object; plain HTML, CSS and JavaScript with no packages.
+- The search bar lists pinned names, always, and every visitor's recent searches (owner, 2026-12-22).
 - One HenrikDev key serves every visitor.
 - Undecided: a domain of its own.
 

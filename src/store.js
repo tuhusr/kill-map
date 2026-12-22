@@ -18,13 +18,21 @@ export function createStore(db, now = Date.now) {
       return player(await db.prepare('SELECT * FROM players WHERE riot_key = ? ORDER BY checked_at DESC LIMIT 1').bind(riotKey(id)).first());
     },
     async savePlayer(p) {
-      await db.prepare(`INSERT INTO players (puuid, riot_key, name, tag, region, platform, checked_at, seen_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
-        ON CONFLICT (puuid) DO UPDATE SET riot_key = ?2, name = ?3, tag = ?4, region = ?5, platform = ?6, checked_at = ?7, seen_at = ?7`)
+      await db.prepare(`INSERT INTO players (puuid, riot_key, name, tag, region, platform, checked_at, seen_at, searched_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?7)
+        ON CONFLICT (puuid) DO UPDATE SET riot_key = ?2, name = ?3, tag = ?4, region = ?5, platform = ?6, checked_at = ?7, seen_at = ?7, searched_at = ?7`)
         .bind(p.puuid, riotKey(p), p.name, p.tag, p.region, p.platform, now()).run();
     },
     async markSeen(p) {
       if (now() - p.seenAt > DAY) await db.prepare('UPDATE players SET seen_at = ? WHERE puuid = ?').bind(now(), p.puuid).run();
+    },
+    async markSearched(id) {
+      await db.prepare('UPDATE players SET searched_at = ? WHERE riot_key = ?').bind(now(), riotKey(id)).run();
+    },
+    // The players anyone searched for last, newest first.
+    async listSearched(most) {
+      const { results } = await db.prepare('SELECT name, tag FROM players GROUP BY riot_key ORDER BY MAX(searched_at) DESC LIMIT ?').bind(most).all();
+      return results.map((r) => `${r.name}#${r.tag}`);
     },
     async markPulled(puuid) {
       await db.prepare('UPDATE players SET pulled_at = ? WHERE puuid = ?').bind(now(), puuid).run();

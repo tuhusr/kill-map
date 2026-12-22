@@ -43,6 +43,11 @@ const routes = {
     return env.ASSETS.fetch(new URL('/maps/lists.json', request.url));
   },
 
+  async 'GET /api/recent'(request, env) {
+    await allow(env.READ_LIMIT, request);
+    return json({ players: await createStore(env.DB).listSearched(100) });
+  },
+
   async 'GET /api/player'(request, env, ctx) {
     await allow(env.READ_LIMIT, request);
     const query = Object.fromEntries(new URL(request.url).searchParams);
@@ -59,7 +64,7 @@ const routes = {
     return json(`${head.slice(0, -1)},"matches":[${(await store.listMatches(player.puuid)).join(',')}]}`);
   },
 
-  async 'POST /api/pull'(request, env) {
+  async 'POST /api/pull'(request, env, ctx) {
     if (request.headers.get('Origin') !== new URL(request.url).origin) throw new Refused('Not allowed.', 403);
     await allow(env.PULL_LIMIT, request);
     const body = await request.text();
@@ -70,6 +75,8 @@ const routes = {
     if (!env.HENRIK_API_KEY) throw new Refused('Lookups are not switched on yet. Check back soon.', 503);
     const job = await puller(env).start(wanted);
     if (job.full) throw new Refused('Many people are looking up players right now. Try again in a few minutes.', 503);
+    // A player who is new here is dated when their name is found.
+    ctx.waitUntil(createStore(env.DB).markSearched(wanted));
     return json({ job });
   },
 };

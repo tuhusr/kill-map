@@ -5,6 +5,7 @@ import { answer, answerFor, compareNotes, recap } from './recap.js';
 import { progressAnswer, progressView } from './progress.js';
 import { el, headline, mapRecap, overviewTable, plural, shortList, spotName } from './recap-view.js';
 import { isNarrowed, select } from './select.js';
+import { loadRecent, suggest } from './suggest.js';
 
 const $ = (id) => document.getElementById(id);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -775,7 +776,9 @@ for (const form of [$('lookup'), $('home-lookup')]) {
     form.elements.riotId.focus();
   });
   form.elements.riotId.addEventListener('focus', (e) => e.target.select());
+  suggest(form, search);
 }
+loadRecent();
 $('home-link').addEventListener('click', (event) => {
   if (event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
