@@ -4,26 +4,39 @@ See where a Valorant player gets kills and where they die on every map: flat or 
 
 Live: https://kill-map.koomgaming.workers.dev
 
-## Run it on your computer
+## Change it with a coding agent
 
-You need [Node](https://nodejs.org) 22 or newer. No accounts and no keys.
+Change anything you like. You work on your own copy, so you can't break the live site or anyone else's copy.
+
+You need a free [GitHub](https://github.com) account, [Git](https://git-scm.com/downloads), [Node](https://nodejs.org) 22 or
+newer, and a coding agent such as Claude Code, Codex or Cursor.
+
+1. Press **Fork** at the top of this page. That makes your own copy.
+2. Open your agent in an empty folder and paste this, with your GitHub name in it:
+
+   > Clone https://github.com/YOUR-NAME/kill-map into this folder, read AGENTS.md, start the site and give me the link.
+
+3. Tell it what you want changed, in your own words.
+4. To get your change onto the live site, say: "Open a pull request to tuhusr/kill-map." The owner looks at it and decides.
+
+The rules an agent needs are in [AGENTS.md](AGENTS.md). Most agents read it by themselves.
+
+## Run it yourself
+
+In the project folder:
 
 ```
 npm start
 ```
 
-Open http://localhost:4330 and look up any name, such as `Player#NA1`. The matches are made up.
+Open http://localhost:4330 and look up any name, such as `Player#NA1`. The matches are made up, so you need no key.
 
 For real matches, get your own free key from the [HenrikDev dashboard](https://api.henrikdev.xyz/dashboard/) and follow
-the note in `.dev.vars`, a file that appears the first time you run it. It is never uploaded. Do not put a key anywhere else.
+the note in `.dev.vars`, a file that appears the first time you run it. Git ignores that file. Do not put a key anywhere else.
 
-## Change something
+## Where things are
 
-1. Make a branch: `git checkout -b my-change`
-2. Change it, and run `npm test`.
-3. Push the branch and open a pull request.
-
-Read [DESIGN.md](DESIGN.md) before changing how anything looks, and [PRODUCT.md](PRODUCT.md) for what the site is for.
+[DESIGN.md](DESIGN.md) covers how the site looks and moves, and [PRODUCT.md](PRODUCT.md) what it is for.
 
 | Where | What |
 |---|---|
@@ -52,6 +65,9 @@ source gives them. `npm run maps` fetches new maps and works out their named are
 
 Only the owner can publish to the live site, with `npm run deploy`. It runs on its own Cloudflare Worker (`kill-map`) and
 its own database (`kill-map-db`). It shares nothing with any other project, and must stay that way.
+
+You can put your own version online with your own Cloudflare account and HenrikDev key. The steps are in
+[AGENTS.md](AGENTS.md#putting-your-own-version-online).
 
 ---
 
