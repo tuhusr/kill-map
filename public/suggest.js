@@ -1,7 +1,7 @@
 import { el } from './recap-view.js';
 
 // Always listed under the search bar, whatever is typed.
-export const PINNED = ['Shelfd iOS App#app', 'Rabbit Pulser#716', 'SavageTones#4444', 'Hunner#1007', 'MADISSIMO#716'];
+export const PINNED = ['Shelfd iOS App#app', 'Rabbit Pulser#716', 'SavageTones#4444', 'Hunner#1007', 'MADISSIMO#716', 'ShyJoyo#Y157'];
 const MOST = 8;
 
 const plain = (text) => text.normalize('NFC').toLowerCase().replace(/\s*#\s*/, '#').trim();
