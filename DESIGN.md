@@ -19,6 +19,8 @@ energy. Values live at the top of `public/style.css`; use them, never new one-of
 - Errors are off-white, not red, because red means a death.
 - The heatmap uses the same teal and red as the dots, with grey where they are even.
 - Kills are circles and deaths are crosses everywhere, so color is never the only signal.
+- In 3D each mark is the head of a small figure: a plain oval body in the same color, standing where the player
+  stood (owner, 2026-12-22).
 - `public/board.js` and `public/heat.js` repeat the values they draw with. Change them together.
 
 ## Shape

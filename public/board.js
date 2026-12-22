@@ -7,7 +7,9 @@ const SIZE = 1024;
 const FLOOR = '#2f3b49';
 // The 3D view everyone starts from, and how high the marks stand above the ground there.
 const ANGLE = { turn: -0.5, tilt: 0.92 };
-const PIN = 0.034;
+const HEAD = 0.034;
+// The least height of a figure, counted in half heads.
+const TALL = 5.6;
 const CLOSER = 1.2;
 // The map changes behind an edge that leans like the angled corner of the controls.
 const WIPE = 520;
@@ -123,6 +125,7 @@ export class Board {
 
   makeMarks() {
     const r = Math.max(4.2, this.css / 1024 * 6.4) * devicePixelRatio;
+    this.markSize = r;
     this.markHalf = Math.ceil(r * 1.7);
     const make = (drawMark) => {
       const [canvas, ctx] = layer(this.markHalf * 2);
@@ -631,11 +634,13 @@ export class Board {
     }
 
     const focus = this.hoverIn.value;
-    // In 3D the marks stand on short pins, drawn from the far side to the near side.
-    const lift = PIN * Math.min(1, this.cam.tilt / 0.6) / Math.sqrt(this.cam.zoom / this.crop.zoom);
-    this.lift = lift;
+    // In 3D each mark is the head of a small figure, drawn from the far side to the near side.
     const grow = Math.min(1.5, (this.cam.zoom / this.crop.zoom) ** 0.3);
     this.grow = grow;
+    // Heads never get too small to see, so on a small screen the bodies grow to match them.
+    const least = TALL * this.markSize * grow / (this.cam.zoom * size);
+    const lift = Math.max(least, HEAD / Math.sqrt(this.cam.zoom / this.crop.zoom)) * Math.min(1, this.cam.tilt / 0.6);
+    this.lift = lift;
     for (const p of this.points.values()) {
       moving = p.duel.step(now) || moving;
       if (p.foe && p.duel.value > 0 && mix < 1) this.drawLine(p, p.duel.value, (1 - mix) * (1 - focus * 0.75));
@@ -655,8 +660,9 @@ export class Board {
       const alpha = level * landed * (1 - mix) * (1 - focus * 0.6);
       if (alpha < 0.005) continue;
       ctx.globalAlpha = alpha;
-      if (lift > 0) this.drawPin(p, x, y, lift);
-      const half = this.markHalf * grow * near * (0.5 + 0.5 * Math.min(1, level * 5)) * (1.9 - 0.9 * landed);
+      const large = grow * near * (0.5 + 0.5 * Math.min(1, level * 5)) * (1.9 - 0.9 * landed);
+      if (lift > 0) this.drawBody(p, x, y, large);
+      const half = this.markHalf * large;
       ctx.drawImage(this.marks[p.type], x - half, y - half, half * 2, half * 2);
     }
 
@@ -664,14 +670,21 @@ export class Board {
     return moving;
   }
 
-  drawPin(p, x, y) {
+  // An oval from just under the head to the ground, where the player stood. From straight above the head hides it.
+  drawBody(p, x, y, large) {
     const { ctx } = this;
     const [bx, by] = this.view(p.at);
+    const [dx, dy] = [bx - x, by - y];
+    const tall = Math.hypot(dx, dy);
+    const neck = this.markSize * large * 0.8;
+    if (tall <= neck) return;
+    const middle = (tall + neck) / 2 / tall;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(bx, by);
-    ctx.lineWidth = 1.4 * devicePixelRatio;
-    ctx.strokeStyle = COLORS[p.type];
+    ctx.ellipse(x + dx * middle, y + dy * middle, (tall - neck) / 2, tall * 0.27, Math.atan2(dy, dx), 0, Math.PI * 2);
+    ctx.fillStyle = COLORS[p.type];
+    ctx.fill();
+    ctx.lineWidth = this.markSize * large * 0.34;
+    ctx.strokeStyle = COLORS.ring;
     ctx.stroke();
   }
 
@@ -712,6 +725,7 @@ export class Board {
       ctx.fill();
       ctx.stroke();
     }
+    if (this.lift > 0) this.drawBody(p, x, y, this.grow * 1.3);
     const half = this.markHalf * this.grow * 1.3;
     ctx.drawImage(this.marks[p.type], x - half, y - half, half * 2, half * 2);
   }
@@ -720,7 +734,15 @@ export class Board {
     const box = this.canvas.getBoundingClientRect();
     const x = (event.clientX - box.left) * devicePixelRatio;
     const y = (event.clientY - box.top) * devicePixelRatio;
-    const from = (p) => { const [px, py] = this.view(p.at, this.mix.to === 1 ? 0 : this.lift); return Math.hypot(px - x, py - y); };
+    // How far the pointer is from a mark, or from anywhere on its figure in 3D.
+    const from = (p) => {
+      const [px, py] = this.view(p.at);
+      if (this.mix.to === 1 || !this.lift) return Math.hypot(px - x, py - y);
+      const [hx, hy] = this.view(p.at, this.lift);
+      const [dx, dy] = [px - hx, py - hy];
+      const along = clamp(((x - hx) * dx + (y - hy) * dy) / (dx * dx + dy * dy || 1));
+      return Math.hypot(hx + dx * along - x, hy + dy * along - y);
+    };
     if (this.mix.to === 1) {
       const near = { kill: 0, death: 0 };
       const reach = 0.045 * Math.min(this.canvas.width, this.canvas.height);
