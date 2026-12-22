@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hold, makeCamera, matrix, project, unproject } from '../public/camera.js';
+import { eye, hold, isHidden, LENS, makeCamera, matrix, project, unproject } from '../public/camera.js';
 import { outlines, simplify, triangles, readRelief, buildSolid, buildMask } from '../public/relief.js';
 
 const cams = [makeCamera(), makeCamera({ zoom: 3, x: 0.4, y: 0.7 }), makeCamera({ zoom: 2, turn: 0.8, tilt: 0.9, x: 0.6 })];
@@ -22,6 +22,20 @@ test('the graphics card puts a position exactly where the marks go', () => {
     const [sx, sy] = project(cam, 1, 0.55, 0.62, 0.03);
     close(x / w * 0.8, sx, 1e-5); close(-y / w * 0.5, sy, 1e-5);
   }
+});
+
+test('a figure is hidden behind a box, and seen beside it, above it or from the other side', () => {
+  for (const cam of cams) close(project(cam, 800, ...eye(cam))[2], LENS);
+  // The eye is towards larger v; the box lies between v 0.5 and 0.55.
+  const cam = makeCamera({ tilt: 0.9 });
+  const box = (u, v) => (u > 0.4 && u < 0.6 && v > 0.5 && v < 0.55 ? 0.05 : 0);
+  const hidden = (view, ...place) => isHidden(view, place, box, 0.05, 1 / 1024);
+  assert.equal(hidden(cam, 0.5, 0.49, 0.01), true);
+  assert.equal(hidden(cam, 0.5, 0.49, 0.06), false);
+  assert.equal(hidden(cam, 0.7, 0.49, 0.01), false);
+  assert.equal(hidden(cam, 0.5, 0.56, 0.01), false);
+  assert.equal(hidden({ ...cam, turn: Math.PI }, 0.5, 0.49, 0.01), false);
+  assert.equal(hidden({ ...cam, tilt: 0 }, 0.5, 0.49, 0.01), false);
 });
 
 test('zooming keeps the held position under the pointer', () => {

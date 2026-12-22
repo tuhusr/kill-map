@@ -6,6 +6,7 @@ onmessage = ({ data: { id, pixels, size, metre } }) => {
   const { sides, tops, slopes } = buildSolid(relief);
   const mask = buildMask(relief);
   const { ground, wallHeight } = relief;
-  postMessage({ id, size, sides, tops, slopes, mask, ground, wallHeight },
+  const tallest = ground.reduce((a, b) => Math.max(a, b), wallHeight);
+  postMessage({ id, size, sides, tops, slopes, mask, ground, wallHeight, tallest },
     [sides.buffer, tops.buffer, slopes.buffer, mask.buffer, ground.buffer]);
 };

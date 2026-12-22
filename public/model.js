@@ -1,4 +1,5 @@
 // Draws a map's geometry with the graphics card.
+import { FAR, LENS, NEAR } from './camera.js';
 import { HEIGHT } from './relief.js';
 
 const VERTEX = `
@@ -62,6 +63,91 @@ void main() {
 }`;
 const STRIDE = 6;
 
+// The marks. In 3D each is a small figure standing on the map: the mark is its head, above a pill for a body.
+// Every one is a flat piece facing the viewer whose shape is worked out per pixel, so it is sharp at any size.
+const f = (n) => n.toFixed(6);
+const FIGURE_VERTEX = `
+precision highp float;
+attribute vec4 place; attribute vec2 corner; attribute vec4 look;
+uniform mat4 view; uniform vec2 screen;
+varying vec2 at; varying float radius; varying float tall; varying float kind; varying float alpha;
+float deep(float w) { return ${f((FAR + NEAR) / (FAR - NEAR))} - ${f((2 * FAR * NEAR) / (FAR - NEAR))} / w; }
+void main() {
+  vec4 foot = view * vec4(place.xyz, 1.0);
+  vec4 head = view * vec4(place.xy, place.z + place.w, 1.0);
+  vec2 low = foot.xy / foot.w * screen * 0.5;
+  vec2 high = head.xy / head.w * screen * 0.5;
+  tall = distance(low, high);
+  vec2 up = tall > 0.01 ? (high - low) / tall : vec2(0.0, 1.0);
+  radius = max(look.x, 0.165 * tall * look.y);
+  float room = radius * 1.7 + 2.0;
+  at = vec2(corner.x * room, corner.y > 0.0 ? room : -max(tall + 2.0, room));
+  // A round body reaches towards the viewer by its own radius.
+  float front = radius / min(screen.x, screen.y) / ${f(LENS)};
+  float far = deep(foot.w * (1.0 - front));
+  float near = deep(head.w * (1.0 - front));
+  float depth = corner.y > 0.0 ? near + (near - far) * min(1.0, room / max(tall, 1.0)) : far;
+  gl_Position = vec4((high + up * at.y + vec2(up.y, -up.x) * at.x) / (screen * 0.5), depth, 1.0);
+  if (min(foot.w, head.w) < 0.08) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  kind = look.z; alpha = look.w;
+}`;
+const FIGURE_PIXEL = `
+precision highp float;
+varying vec2 at; varying float radius; varying float tall; varying float kind; varying float alpha;
+vec4 over(vec4 under, vec3 color, float distance) {
+  float cover = clamp(0.5 - distance, 0.0, 1.0);
+  return vec4(color, 1.0) * cover + under * (1.0 - cover);
+}
+void main() {
+  // --kill, --death and --ground.
+  vec3 color = kind < 0.5 ? vec3(0.122, 0.639, 0.71) : vec3(0.898, 0.325, 0.239);
+  vec3 ring = vec3(0.086, 0.118, 0.157);
+  vec4 result = vec4(0.0);
+  float top = radius * 1.25;
+  float body = tall - top;
+  if (body > 0.0) {
+    float wide = min(radius * 1.2, body * 0.5);
+    float line = wide * 0.27;
+    float d = length(vec2(at.x, at.y - clamp(at.y, wide - tall, -top - wide))) - wide;
+    // The far side from the light is a little darker, like the objects on the map.
+    vec3 round = color * (1.0 - 0.24 * smoothstep(-0.1, 1.0, at.x / wide));
+    result = over(over(result, ring, d), round, d + line);
+  }
+  if (kind < 0.5) {
+    float d = length(at);
+    result = over(over(result, ring, d - radius * 1.17), color, d - radius * 0.83);
+  } else {
+    vec2 arm = abs(vec2(at.x + at.y, at.x - at.y)) * 0.70711;
+    if (arm.x < arm.y) arm = arm.yx;
+    float d = length(vec2(max(0.0, arm.x - radius * 1.16), arm.y));
+    result = over(over(result, ring, d - radius * 0.56), color, d - radius * 0.3);
+  }
+  gl_FragColor = result * alpha;
+}`;
+const FIGURE_STRIDE = 10;
+const CORNERS = [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]];
+
+function link(gl, vertex, pixel) {
+  const program = gl.createProgram();
+  for (const [type, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, pixel]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, code);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  return program;
+}
+
+function readInputs(gl, program, inputs) {
+  return inputs.map(([name, count, offset]) => {
+    const at = gl.getAttribLocation(program, name);
+    gl.enableVertexAttribArray(at);
+    return [at, count, offset];
+  });
+}
+
 export class Model {
   // Returns null when the browser has no graphics support; the flat map still works then.
   static create() {
@@ -84,22 +170,15 @@ export class Model {
 
   setUp() {
     const { gl } = this;
-    const program = gl.createProgram();
-    for (const [type, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, PIXEL]]) {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, code);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader));
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
+    this.figures = link(gl, FIGURE_VERTEX, FIGURE_PIXEL);
+    this.figureAt = Object.fromEntries(['view', 'screen'].map((name) => [name, gl.getUniformLocation(this.figures, name)]));
+    this.figureInputs = readInputs(gl, this.figures, [['place', 4, 0], ['corner', 2, 16], ['look', 4, 24]]);
+    this.figureBuffer = gl.createBuffer();
+    const program = link(gl, VERTEX, PIXEL);
+    this.program = program;
     gl.useProgram(program);
     this.at = Object.fromEntries(['view', 'rise', 'floorMap', 'heatMap', 'reliefMap', 'areaMap', 'area', 'heat', 'part'].map((name) => [name, gl.getUniformLocation(program, name)]));
-    this.inputs = [['place', 3, 0], ['facing', 2, 12], ['kind', 1, 20]].map(([name, count, offset]) => {
-      const at = gl.getAttribLocation(program, name);
-      gl.enableVertexAttribArray(at);
-      return [at, count, offset];
-    });
+    this.inputs = readInputs(gl, program, [['place', 3, 0], ['facing', 2, 12], ['kind', 1, 20]]);
     ['floorMap', 'heatMap', 'reliefMap', 'areaMap'].forEach((name, unit) => {
       gl.uniform1i(this.at[name], unit);
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -173,6 +252,7 @@ export class Model {
       gl.activeTexture(gl.TEXTURE3);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, areaCanvas);
     }
+    gl.useProgram(this.program);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -192,6 +272,30 @@ export class Model {
     if (standing) part(0, 'sides');
     part(1, 'floor');
     if (standing) { part(2, 'slopes'); part(3, 'tops'); part(4, 'walls'); }
+    return canvas;
+  }
+
+  // Call right after draw(): the map just drawn hides whatever stands behind it.
+  // figures: [{ u, v, ground, lift, radius, grow, kind, alpha }] from far to near.
+  drawFigures(view, figures) {
+    const { gl, canvas } = this;
+    const data = new Float32Array(figures.length * 6 * FIGURE_STRIDE);
+    let n = 0;
+    for (const { u, v, ground, lift, radius, grow, kind, alpha } of figures) {
+      for (const [x, y] of CORNERS) {
+        for (const value of [u, v, ground, lift, x, y, radius, grow, kind, alpha]) { data[n] = value; n += 1; }
+      }
+    }
+    gl.useProgram(this.figures);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.figureBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    for (const [at, size, offset] of this.figureInputs) gl.vertexAttribPointer(at, size, gl.FLOAT, false, FIGURE_STRIDE * 4, offset);
+    gl.uniformMatrix4fv(this.figureAt.view, false, view);
+    gl.uniform2f(this.figureAt.screen, canvas.width, canvas.height);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, figures.length * 6);
+    gl.depthMask(true);
     return canvas;
   }
 }

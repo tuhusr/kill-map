@@ -1,4 +1,4 @@
-import { hold, limit, makeCamera, matrix, MOST_ZOOM, project, unproject } from './camera.js';
+import { hold, isHidden, limit, makeCamera, matrix, MOST_ZOOM, project, unproject } from './camera.js';
 import { Model } from './model.js';
 import { HEIGHT } from './relief.js';
 import { density, paint, peak, GRID } from './heat.js';
@@ -119,43 +119,8 @@ export class Board {
     this.canvas.height = h;
     this.outgoing = null;
     this.scale = Math.min(w, h) / SIZE;
-    this.makeMarks();
+    this.markSize = Math.max(4.2, this.css / 1024 * 6.4) * devicePixelRatio;
     this.draw(performance.now());
-  }
-
-  makeMarks() {
-    const r = Math.max(4.2, this.css / 1024 * 6.4) * devicePixelRatio;
-    this.markSize = r;
-    this.markHalf = Math.ceil(r * 1.7);
-    const make = (drawMark) => {
-      const [canvas, ctx] = layer(this.markHalf * 2);
-      ctx.translate(this.markHalf, this.markHalf);
-      drawMark(ctx);
-      return canvas;
-    };
-    this.marks = {
-      kill: make((ctx) => {
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fillStyle = COLORS.kill;
-        ctx.fill();
-        ctx.lineWidth = r * 0.34;
-        ctx.strokeStyle = COLORS.ring;
-        ctx.stroke();
-      }),
-      death: make((ctx) => {
-        const a = r * 0.82;
-        ctx.lineCap = 'round';
-        for (const [width, color] of [[r * 1.12, COLORS.ring], [r * 0.6, COLORS.death]]) {
-          ctx.beginPath();
-          ctx.moveTo(-a, -a); ctx.lineTo(a, a);
-          ctx.moveTo(a, -a); ctx.lineTo(-a, a);
-          ctx.lineWidth = width;
-          ctx.strokeStyle = color;
-          ctx.stroke();
-        }
-      }),
-    };
   }
 
   async loadFloor(map) {
@@ -226,6 +191,8 @@ export class Board {
     for (const p of points) {
       const old = this.points.get(p.id);
       if (old) {
+        // The fight itself may have been worked out again.
+        Object.assign(old, { type: p.type, at: p.at, foe: p.foe, event: p.event });
         old.show.go(p.level, now);
         old.duel.go(p.duel, now);
       } else {
@@ -236,6 +203,8 @@ export class Board {
         this.points.set(p.id, { ...p, show, duel });
       }
     }
+    const current = new Set(points.map((p) => p.id));
+    for (const [id, p] of this.points) if (!current.has(id)) { p.show.go(0, now); p.duel.go(0, now); }
     this.heatPoints = points.filter((p) => p.level === 1);
     this.heatStale = true;
     this.heatInstant = instant || this.mix.to === 0;
@@ -598,9 +567,10 @@ export class Board {
     ctx.imageSmoothingQuality = 'high';
     if (mix > 0) moving = this.stepHeat(now) || moving;
     moving = this.stepArea(now) || moving;
-    if (this.model && !this.model.lost) {
+    const view = this.model && !this.model.lost ? matrix(this.cam, width / size / 2, height / size / 2) : null;
+    if (view) {
       const drawn = this.model.draw({
-        width, height, view: matrix(this.cam, width / size / 2, height / size / 2), 
+        width, height, view,
         floor: this.floor, solid: this.solid, rise: this.standing, heat: mix, heatCanvas: this.heatShown[0], heatStamp: this.heatStamp,
         area: this.areaShown ? this.areaOn.value : 0, areaCanvas: this.areaShown?.[0], areaStamp: this.areaStamp,
       });
@@ -645,47 +615,48 @@ export class Board {
       moving = p.duel.step(now) || moving;
       if (p.foe && p.duel.value > 0 && mix < 1) this.drawLine(p, p.duel.value, (1 - mix) * (1 - focus * 0.75));
     }
+    if (this.hovered && focus > 0) this.drawDuel(this.hovered, focus);
     const drawn = [];
     for (const p of this.points.values()) {
       moving = p.show.step(now) || moving;
-      if (p.show.value * (1 - mix) < 0.005) continue;
-      drawn.push([p, this.view(p.at, lift)]);
-    }
-    if (lift > 0) drawn.sort((a, b) => a[1][2] - b[1][2]);
-    for (const [p, [x, y, , near]] of drawn) {
       const level = p.show.value;
+      if (level * (1 - mix) < 0.005) continue;
+      const [x, y, depth, near] = this.view(p.at, lift);
       // A mark lands just after the edge has passed over it.
       const passed = WIPE * (1 - Math.cbrt(1 - clamp((x + y * LEAN) / (width + height * LEAN))));
       const landed = easeOut(clamp((time - passed) / LAND));
-      const alpha = level * landed * (1 - mix) * (1 - focus * 0.6);
+      const pointed = p === this.hovered ? focus : 0;
+      const alpha = level * landed * (1 - mix) * (1 - (focus - pointed) * 0.6);
       if (alpha < 0.005) continue;
-      ctx.globalAlpha = alpha;
-      const large = grow * near * (0.5 + 0.5 * Math.min(1, level * 5)) * (1.9 - 0.9 * landed);
-      if (lift > 0) this.drawBody(p, x, y, large);
-      const half = this.markHalf * large;
-      ctx.drawImage(this.marks[p.type], x - half, y - half, half * 2, half * 2);
+      const large = (0.5 + 0.5 * Math.min(1, level * 5)) * (1.9 - 0.9 * landed) * (1 + 0.3 * pointed);
+      drawn.push({ p, x, y, depth, alpha, large, radius: this.markSize * grow * near * large });
     }
-
-    if (this.hovered && focus > 0) this.drawDuel(this.hovered, focus);
+    if (lift > 0) drawn.sort((a, b) => a.depth - b.depth);
+    if (view) {
+      const figures = drawn.map(({ p, alpha, large, radius }) => ({
+        u: p.at[0], v: p.at[1], ground: HEIGHT + this.groundAt(...p.at), lift, radius, grow: large, kind: p.type === 'kill' ? 0 : 1, alpha,
+      }));
+      ctx.globalAlpha = 1;
+      if (figures.length) ctx.drawImage(this.model.drawFigures(view, figures), 0, 0);
+    } else for (const { p, x, y, alpha, radius } of drawn) { ctx.globalAlpha = alpha; this.drawMark(p.type, x, y, radius); }
     return moving;
   }
 
-  // An oval from just under the head to the ground, where the player stood. From straight above the head hides it.
-  drawBody(p, x, y, large) {
+  // Without a graphics card the map is flat, and so are its marks.
+  drawMark(type, x, y, r) {
     const { ctx } = this;
-    const [bx, by] = this.view(p.at);
-    const [dx, dy] = [bx - x, by - y];
-    const tall = Math.hypot(dx, dy);
-    const neck = this.markSize * large * 0.8;
-    if (tall <= neck) return;
-    const middle = (tall + neck) / 2 / tall;
-    ctx.beginPath();
-    ctx.ellipse(x + dx * middle, y + dy * middle, (tall - neck) / 2, tall * 0.27, Math.atan2(dy, dx), 0, Math.PI * 2);
-    ctx.fillStyle = COLORS[p.type];
-    ctx.fill();
-    ctx.lineWidth = this.markSize * large * 0.34;
-    ctx.strokeStyle = COLORS.ring;
-    ctx.stroke();
+    const trace = (width, color) => {
+      const a = r * 0.82;
+      ctx.beginPath();
+      if (type === 'kill') ctx.arc(x, y, width / 2, 0, Math.PI * 2);
+      else { ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y + a); ctx.moveTo(x + a, y - a); ctx.lineTo(x - a, y + a); }
+      ctx.fillStyle = ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      if (type === 'kill') ctx.fill(); else ctx.stroke();
+      ctx.lineCap = 'butt';
+    };
+    if (type === 'kill') { trace(r * 2.34, COLORS.ring); trace(r * 1.66, COLORS.kill); } else { trace(r * 1.12, COLORS.ring); trace(r * 0.6, COLORS.death); }
   }
 
   drawLine(p, amount, alpha) {
@@ -720,20 +691,33 @@ export class Board {
       ctx.strokeStyle = COLORS.text;
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(fx, fy, this.markHalf * 0.5, 0, Math.PI * 2);
+      ctx.arc(fx, fy, this.markSize * 0.85, 0, Math.PI * 2);
       ctx.fillStyle = COLORS.ring;
       ctx.fill();
       ctx.stroke();
     }
-    if (this.lift > 0) this.drawBody(p, x, y, this.grow * 1.3);
-    const half = this.markHalf * this.grow * 1.3;
-    ctx.drawImage(this.marks[p.type], x - half, y - half, half * 2, half * 2);
+  }
+
+  // Whether something on the map hides this part of a figure. down: 0 at the head, 1 at the foot.
+  isCovered(p, down) {
+    const up = this.standing;
+    if (!up) return false;
+    const { mask, size, tallest, wallHeight } = this.solid;
+    const heightAt = (u, v) => {
+      const [x, y] = [Math.floor(u * size), Math.floor(v * size)];
+      if (x < 0 || y < 0 || x >= size || y >= size) return 0;
+      return HEIGHT + (mask[(y * size + x) * 4 + 1] > 127 ? wallHeight * up : this.groundAt(u, v));
+    };
+    const place = [...p.at, HEIGHT + this.groundAt(...p.at) + this.lift * (1 - down)];
+    const front = (this.markSize * this.grow) / (Math.min(this.canvas.width, this.canvas.height) * this.cam.zoom);
+    return isHidden(this.cam, place, heightAt, HEIGHT + tallest * up, 1 / size, front);
   }
 
   point(event) {
     const box = this.canvas.getBoundingClientRect();
     const x = (event.clientX - box.left) * devicePixelRatio;
     const y = (event.clientY - box.top) * devicePixelRatio;
+    let reach = 14 * devicePixelRatio;
     // How far the pointer is from a mark, or from anywhere on its figure in 3D.
     const from = (p) => {
       const [px, py] = this.view(p.at);
@@ -741,17 +725,17 @@ export class Board {
       const [hx, hy] = this.view(p.at, this.lift);
       const [dx, dy] = [px - hx, py - hy];
       const along = clamp(((x - hx) * dx + (y - hy) * dy) / (dx * dx + dy * dy || 1));
-      return Math.hypot(hx + dx * along - x, hy + dy * along - y);
+      const far = Math.hypot(hx + dx * along - x, hy + dy * along - y);
+      return far < reach && this.isCovered(p, along) ? Infinity : far;
     };
     if (this.mix.to === 1) {
       const near = { kill: 0, death: 0 };
-      const reach = 0.045 * Math.min(this.canvas.width, this.canvas.height);
+      reach = 0.045 * Math.min(this.canvas.width, this.canvas.height);
       for (const p of this.points.values()) if (p.show.to === 1 && from(p) < reach) near[p.type] += 1;
       this.onHover(near.kill + near.death ? { near, x: x / devicePixelRatio, y: y / devicePixelRatio } : null);
       return;
     }
     let best = null;
-    let reach = 14 * devicePixelRatio;
     for (const p of this.points.values()) {
       if (p.show.to !== 1) continue;
       const d = from(p);
