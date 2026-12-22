@@ -1,5 +1,5 @@
 // Raise when a rule below changes: saved matches are then worked out again from their compact copy.
-export const EXTRACT_VERSION = 3;
+export const EXTRACT_VERSION = 4;
 
 const HALF_LENGTH = { competitive: 12, unrated: 12, premier: 12, newmap: 12, swiftplay: 4, spikerush: 3 };
 // A death counts as traded when a teammate kills the killer within this time.
@@ -17,7 +17,11 @@ export function queueKey(match) {
   return String(queue.id || queue.name || 'unknown').toLowerCase().replace(/[\s_-]/g, '');
 }
 
+// After a surrender the rounds nobody played are listed as won.
+const isPlayed = (round) => round.result !== 'Surrendered';
+
 function attackerFromRound(round) {
+  if (!isPlayed(round)) return null;
   const planter = round.plant?.player?.team;
   if (planter === 'Red' || planter === 'Blue') return planter;
   const defuser = round.defuse?.player?.team;
@@ -112,7 +116,7 @@ export function extractMatch(match, puuid) {
   const sideOf = (round) => (attackers[round] ? (attackers[round] === me.team_id ? 'attack' : 'defense') : 'none');
 
   const time = (k) => k.time_in_round_in_ms ?? 0;
-  const isDuel = (k) => k.killer?.puuid !== k.victim?.puuid && (freeForAll || k.killer?.team !== k.victim?.team);
+  const isDuel = (k) => Boolean(k.killer && k.victim) && k.killer.puuid !== k.victim.puuid && (freeForAll || k.killer?.team !== k.victim?.team);
   const byRound = new Map();
   for (const kill of all) {
     const round = kill.round - roundBase;
@@ -126,7 +130,8 @@ export function extractMatch(match, puuid) {
 
   const withHits = hasHits(match);
   const events = [];
-  const roundInfo = attackers.map((_, i) => ({
+  const unplayed = (match.rounds ?? []).findIndex((round) => !isPlayed(round));
+  const roundInfo = attackers.slice(0, unplayed < 0 ? undefined : unplayed).map((_, i) => ({
     side: sideOf(i), won: match.rounds[i].winning_team === me.team_id, kast: true,
     buy: buyFor(match, i, puuid), last: 0, lost: 0, avenged: 0,
   }));
@@ -158,6 +163,8 @@ export function extractMatch(match, puuid) {
         && time(k) >= time(kill) && time(k) - time(kill) <= TRADE_MS);
       if (isKill) useful = true;
       else died = { traded };
+      // The scoreboard does not count dying to the spike, and it is not a fight.
+      if (isDeath && kill.weapon?.type === 'Bomb') continue;
 
       const victimAt = pair(kill.location);
       const killerAt = kill.killer?.puuid === kill.victim?.puuid

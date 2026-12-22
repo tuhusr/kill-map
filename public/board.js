@@ -152,8 +152,18 @@ export class Board {
   // Swaps the whole map: what is on screen fades away while the new one arrives.
   async setMap(map, sites, points) {
     this.wanted = map.id;
-    const floor = await this.loadFloor(map);
+    // Fights that arrive while the picture loads replace the ones this began with.
+    this.arriving = points;
+    let floor;
+    try {
+      floor = await this.loadFloor(map);
+    } catch (error) {
+      if (this.wanted === map.id) this.arriving = null;
+      throw error;
+    }
     if (this.wanted !== map.id) return;
+    const latest = this.arriving;
+    this.arriving = null;
     const now = performance.now();
     if (this.floor && !reduced.matches) {
       const [copy, ctx] = layer(this.canvas.width, this.canvas.height);
@@ -181,12 +191,13 @@ export class Board {
     this.points.clear();
     this.entered = now;
     this.clearHover();
-    this.setPoints(points, true);
+    this.setPoints(latest, true);
   }
 
   // points: [{ id, type, at, foe, level }] where level is 1 shown, 0 hidden.
   // duel is 1 when the line to the opponent is drawn.
   setPoints(points, instant = false) {
+    if (this.arriving) { this.arriving = points; return; }
     const now = performance.now();
     for (const p of points) {
       const old = this.points.get(p.id);

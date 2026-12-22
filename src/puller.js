@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { cleanKey, createClient } from './henrik.js';
-import { costOf, isOver, newJob, nextJob, step } from './pull.js';
+import { costOf, isOver, newJob, nextJob, progressOf, step } from './pull.js';
 import { riotKey } from './riot-id.js';
 import { createStore } from './store.js';
 
@@ -21,7 +21,7 @@ export class Puller extends DurableObject {
     this.budget = null;
     this.pausedUntil = 0;
     ctx.blockConcurrencyWhile(async () => {
-      for (const [key, job] of await ctx.storage.list({ prefix: 'job:' })) this.jobs.set(key.slice(4), job);
+      for (const [key, job] of await ctx.storage.list({ prefix: 'job:' })) this.jobs.set(key.slice(4), { ...newJob(job), ...job });
       await this.wake();
     });
   }
@@ -52,7 +52,7 @@ export class Puller extends DurableObject {
       stage: job.stage,
       running: !isOver(job),
       added: job.added,
-      found: job.inRange.length,
+      ...progressOf(job),
       left: job.queue.length,
       ahead: job.steps ? 0 : [...this.jobs.values()].filter((other) => !isOver(other) && !other.steps && other.asked < job.asked).length,
       wait: Math.max(0, Math.ceil((this.pausedUntil - Date.now()) / 1000)),

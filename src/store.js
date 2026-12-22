@@ -79,6 +79,14 @@ export function createStore(db, now = Date.now) {
       const { n, v } = await db.prepare('SELECT COUNT(*) AS n, TOTAL(version) AS v FROM matches WHERE puuid = ?').bind(puuid).first();
       return `${n}.${v}`;
     },
+    async getReach(puuid, mode) {
+      const row = await db.prepare('SELECT * FROM reach WHERE puuid = ? AND mode = ? AND version = ?').bind(puuid, mode, EXTRACT_VERSION).first();
+      return row && { newest: row.newest, oldest: row.oldest, depth: row.depth, complete: Boolean(row.complete) };
+    },
+    async setReach(puuid, mode, { newest, oldest, depth, complete }) {
+      await db.prepare('INSERT OR REPLACE INTO reach (puuid, mode, newest, oldest, depth, complete, version) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(puuid, mode, newest, oldest, depth, complete ? 1 : 0, EXTRACT_VERSION).run();
+    },
     async getList(name) {
       return (await db.prepare('SELECT value FROM lists WHERE name = ?').bind(name).first())?.value ?? null;
     },
@@ -90,6 +98,7 @@ export function createStore(db, now = Date.now) {
       await db.batch([
         db.prepare('DELETE FROM copies WHERE puuid IN (SELECT puuid FROM players WHERE seen_at < ?)').bind(old),
         db.prepare('DELETE FROM matches WHERE puuid IN (SELECT puuid FROM players WHERE seen_at < ?)').bind(old),
+        db.prepare('DELETE FROM reach WHERE puuid IN (SELECT puuid FROM players WHERE seen_at < ?)').bind(old),
         db.prepare('DELETE FROM players WHERE seen_at < ?').bind(old),
       ]);
     },

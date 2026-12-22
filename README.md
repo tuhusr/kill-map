@@ -54,7 +54,8 @@ the note in `.dev.vars`, a file that appears the first time you run it. Git igno
 ## How it works
 
 Every lookup goes through one queue, because all visitors share one rate limit. Each turn is one request, newest
-visitors first. Matches are saved and not fetched again. A daily job refreshes the map and act lists and deletes players
+visitors first. Matches are saved and not fetched again: a search looks at the three newest, and stops as soon as they
+connect to what is saved. A daily job refreshes the map and act lists and deletes players
 nobody has looked up for 30 days.
 
 If you change a rule in `src/extract.js`, raise `EXTRACT_VERSION`: saved matches are then worked out again from their

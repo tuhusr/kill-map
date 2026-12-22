@@ -18,7 +18,10 @@
     <input class="control" name="riotId" aria-label="Riot ID" placeholder="Riot ID, like Player#NA1" maxlength="46" spellcheck="false" autocapitalize="off" required>
     <button class="control main-button" type="submit">Get matches</button>
   </form>
-  <p id="status" class="status" role="status"></p>
+  <div class="state">
+    <p id="loaded" class="loaded" hidden><b id="loaded-share"></b> <span id="loaded-count"></span><i id="loaded-bar" aria-hidden="true"></i></p>
+    <p id="status" class="status" role="status"></p>
+  </div>
   <button id="copy" class="link-button" type="button" hidden>Copy link</button>
 </header>
 <p id="notice" class="notice" role="alert" hidden></p>

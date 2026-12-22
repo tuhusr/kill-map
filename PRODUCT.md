@@ -55,7 +55,9 @@ positions, and picking a position in any of them shows it on the minimap.
 
 - Real matches: the owner's last 30 competitive matches, pulled 2026-12-21. Kills matched the official
   totals (424 of 424); no conflict in 1,130 pieces of evidence about sides; 99.3% of positions on the
-  walkable map. Deaths were 517 against an official 516: one self-inflicted death the scoreboard leaves out.
+  walkable map.
+- 146 real matches checked against all 1,460 player scoreboards on 2026-12-22: kills, deaths, rounds and results
+  agree on every one. Dying to the spike is left out, as on the scoreboard, and so are rounds nobody played.
 - Work on a computer uses made-up matches unless a real key is set.
 
 ## Product Principles

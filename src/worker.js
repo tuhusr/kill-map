@@ -56,9 +56,9 @@ const routes = {
     const [player, job] = await Promise.all([store.findPlayer(wanted), puller(env).status(wanted)]);
     if (!player) return json({ player: null, job });
     ctx.waitUntil(store.markSeen(player));
-    const stamp = await store.stamp(player.puuid);
+    const [stamp, reach] = await Promise.all([store.stamp(player.puuid), store.getReach(player.puuid, wanted.mode)]);
     const { name, tag, region, pulledAt } = player;
-    const head = JSON.stringify({ player: { name, tag, region, pulledAt }, job, stamp });
+    const head = JSON.stringify({ player: { name, tag, region, pulledAt }, job, stamp, reach: reach && { depth: reach.depth, complete: reach.complete } });
     // The page says what it already has, so nothing is sent twice.
     if (query.have === stamp) return json(head);
     return json(`${head.slice(0, -1)},"matches":[${(await store.listMatches(player.puuid)).join(',')}]}`);

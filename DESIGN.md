@@ -47,6 +47,8 @@ energy. Values live at the top of `public/style.css`; use them, never new one-of
 - Pointing at a fight lists one fact a line: killed or killed by, weapon and distance, round, agent played, side
   (owner, 2026-12-22). Below that, two body charts show where shots landed that round: teal for shots landed on the
   opponent, red for shots taken. The one that decided the fight comes first.
+- The top right always says how much is loaded, such as "67% loaded, 20 of 30 matches" (owner, 2026-12-22). It never
+  says 100% while a match is missing.
 - Loading, first-run and empty states use the same frame.
 - On narrow screens the map comes first and the left column follows it.
 

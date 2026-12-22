@@ -22,7 +22,7 @@ let matches = [];
 let events = [];
 
 // Who is being shown, and what the server last said about them.
-const page = { id: null, visit: 0, player: null, job: null, stamp: '', loaded: false, error: '' };
+const page = { id: null, visit: 0, player: null, job: null, reach: null, stamp: '', loaded: false, error: '' };
 
 async function api(path, body) {
   let response;
@@ -592,13 +592,35 @@ function statusText() {
     if (job.wait > 2) return `Busy, carries on in ${job.wait} s`;
     if (job.ahead) return `${plural(job.ahead, 'lookup')} ahead of this one`;
     if (job.stage === 'account') return 'Finding the player';
-    if (job.stage === 'recent') return `Getting matches, ${job.found} of ${ui.limit}`;
-    return job.left ? `Getting older matches, ${job.left} left` : 'Looking for older matches';
+    if (job.stage === 'recent') return job.loaded ? 'Getting matches' : 'Checking for new matches';
+    return job.left ? 'Getting older matches' : 'Looking for older matches';
   }
   return player?.pulledAt ? `Updated ${ago(player.pulledAt)}` : '';
 }
 
+// How much of what was asked for is saved and on the page. Null when that is not known yet.
+function loadedShare() {
+  const { job, reach } = page;
+  const limit = Number(ui.limit);
+  if (job && (job.loaded || !job.running)) return { loaded: job.loaded, total: job.total };
+  if (job || !reach) return null;
+  const loaded = Math.min(reach.depth, limit);
+  return { loaded, total: reach.complete ? loaded : limit };
+}
+
+function renderLoaded() {
+  const share = page.id ? loadedShare() : null;
+  $('loaded').hidden = !share?.total;
+  if (!share?.total) { $('loaded-bar').style.transform = 'scaleX(0)'; return; }
+  const part = share.loaded / share.total;
+  $('loaded-share').textContent = `${Math.floor(part * 100)}% loaded`;
+  $('loaded-count').textContent = `${share.loaded} of ${plural(share.total, 'match', 'matches')}`;
+  $('loaded-bar').style.transform = `scaleX(${part})`;
+  $('loaded').classList.toggle('full', part === 1);
+}
+
 function renderStatus() {
+  renderLoaded();
   const status = page.id ? statusText() : '';
   if ($('status').textContent !== status) $('status').textContent = status;
   $('copy').hidden = !matches.length;
@@ -621,7 +643,7 @@ async function poll(visit = page.visit) {
   try {
     const answer = await api(`/api/player?${new URLSearchParams({ ...request(), have: page.stamp })}`);
     if (visit !== page.visit) return;
-    Object.assign(page, { job: answer.job, player: answer.player, loaded: true });
+    Object.assign(page, { job: answer.job, player: answer.player, reach: answer.reach ?? null, loaded: true });
     if (answer.player) {
       page.id = `${answer.player.name}#${answer.player.tag}`;
       remember(page.id);
@@ -683,7 +705,7 @@ function fetchIfShort() {
 
 async function openPlayer(id, { map = null, view = 'map', fetch: always = false } = {}) {
   Object.assign(ui, FILTERS, { map: null, view, spot: null, layer: 'both', style: 'dots' });
-  Object.assign(page, { id, visit: page.visit + 1, player: null, job: null, stamp: '', loaded: false, error: '' });
+  Object.assign(page, { id, visit: page.visit + 1, player: null, job: null, reach: null, stamp: '', loaded: false, error: '' });
   const { visit } = page;
   clearTimeout(timer);
   asked.clear();
@@ -698,13 +720,13 @@ async function openPlayer(id, { map = null, view = 'map', fetch: always = false 
   wantedMap = map;
   await poll();
   if (visit !== page.visit) return;
-  // A shared link shows what is saved; a search always asks for the newest.
-  if (always || !matches.some((m) => m.queue === ui.mode)) await pull();
+  // A shared link shows what is saved, unless that has gaps or is out of date; a search always asks for the newest.
+  if (always || !page.reach || !matches.some((m) => m.queue === ui.mode)) await pull();
 }
 
 function goHome() {
   clearTimeout(timer);
-  Object.assign(page, { id: null, visit: page.visit + 1, player: null, job: null, stamp: '', loaded: false, error: '' });
+  Object.assign(page, { id: null, visit: page.visit + 1, player: null, job: null, reach: null, stamp: '', loaded: false, error: '' });
   matches = [];
   events = [];
   togglePanel(false);

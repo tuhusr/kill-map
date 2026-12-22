@@ -69,6 +69,23 @@ test('sides: overtime alternates on its own evidence; swiftplay swaps after 4', 
   assert.deepEqual(attackersByRound(match({ queue: 'swiftplay', rounds: rounds.slice(0, 5) })), ['Red', 'Red', 'Red', 'Red', 'Blue']);
 });
 
+test('dying to the spike is not counted, as on the scoreboard; falling is', () => {
+  const died = (type) => kill({ killer: me, victim: me, weapon: { name: null, type } });
+  assert.deepEqual(extractMatch(match({ kills: [died('Bomb'), died('Fall')] }), 'me').events.map((e) => e.weapon), ['Fall']);
+});
+
+test('a death without a known killer still counts, and has no opponent', () => {
+  const [event] = extractMatch(match({ kills: [kill({ killer: null, victim: me })] }), 'me').events;
+  assert.deepEqual([event.type, event.foe, event.versus, event.traded], ['death', null, null, false]);
+});
+
+test('rounds nobody played after a surrender are left out', () => {
+  const rounds = [...Array.from({ length: 5 }, () => ({ winning_team: 'Blue', result: 'Elimination' })),
+    ...Array.from({ length: 8 }, () => ({ winning_team: 'Blue', winning_team_role: 'Attacker', result: 'Surrendered' }))];
+  const { info } = extractMatch(match({ rounds }), 'me');
+  assert.deepEqual([info.rounds.length, info.rounds[0].side], [5, 'defense']);
+});
+
 test('rounds numbered from 1 are shifted', () => {
   const [event] = extractMatch(match({ kills: [kill({ round: 13 }), kill({ round: 20, killer: foe, victim: mate })] }), 'me').events;
   assert.equal(event.round, 12);
